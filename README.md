@@ -22,7 +22,7 @@ Use windowed or borderless-windowed mode. Exclusive-fullscreen, elevated, packag
 Requirements: Windows 10/11 x64 and the Visual Studio C/C++ Build Tools (MSVC) with a native x64 developer command prompt.
 
 ```bat
-cl.exe /nologo /TC /std:c11 /O2 /W4 /utf-8 /MT /GS /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /FeNest.exe src\nest.c user32.lib gdi32.lib shell32.lib comdlg32.lib /link /SUBSYSTEM:WINDOWS
+cl.exe /nologo /TC /std:c11 /O2 /W4 /utf-8 /MT /GS /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /FeNest.exe src\nest.c /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib comdlg32.lib
 ```
 
 The repository's [Windows workflow](.github/workflows/release.yml) builds the native C app on pushes, pull requests, and manual dispatch. Each run uploads `Nest-win-x64.zip` and `SHA256SUMS.txt`; a `v*` tag publishes those files as a GitHub Release.
