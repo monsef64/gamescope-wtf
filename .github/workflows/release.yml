@@ -22,10 +22,24 @@ jobs:
           arch: x64
 
       - name: Compile the native C app
+        id: compile
         shell: cmd
         run: |
           if not exist artifacts mkdir artifacts
-          cl.exe /nologo /TC /std:c11 /O2 /W4 /utf-8 /MT /GS /guard:cf /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /Feartifacts\Nest.exe src\nest.c user32.lib gdi32.lib shell32.lib comdlg32.lib /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA
+          cl.exe /nologo /TC /std:c11 /O2 /W4 /utf-8 /MT /GS /guard:cf /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /Feartifacts\Nest.exe src\nest.c user32.lib gdi32.lib shell32.lib comdlg32.lib > artifacts\build.log 2>&1
+          set "compile_result=%ERRORLEVEL%"
+          type artifacts\build.log
+          exit /b %compile_result%
+
+      - name: Publish compiler diagnostics
+        if: failure() && steps.compile.outcome == 'failure'
+        shell: pwsh
+        run: |
+          if (Test-Path "artifacts/build.log") {
+            Get-Content "artifacts/build.log" | ForEach-Object { Write-Host "::error::$_" }
+          } else {
+            Write-Host "::error::MSVC failed before producing its build log."
+          }
 
       - name: Package and checksum
         shell: pwsh
