@@ -1,9 +1,12 @@
-# .NET build outputs
-**/bin/
-**/obj/
-**/publish/
-
-# Release artifacts
+# Native C build output
+/build/
+/publish/
 /artifacts/
+/Nest.exe
+*.obj
+*.pdb
+*.ilk
+
+# Editor files
 *.user
 *.suo

@@ -1,4 +1,4 @@
-name: Windows build and release
+name: Windows C build and release
 
 on:
   push:
@@ -14,39 +14,42 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Install .NET SDK
-        uses: actions/setup-dotnet@v4
+      - name: Configure the MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
         with:
-          dotnet-version: 8.0.x
+          arch: x64
 
-      - name: Build
-        run: dotnet build src/Nest/Nest.csproj --configuration Release
+      - name: Compile the native C app
+        id: compile
+        shell: cmd
+        run: |
+          if not exist artifacts mkdir artifacts
+          cl.exe /nologo /TC /std:c11 /O2 /W4 /utf-8 /MT /GS /guard:cf /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /Feartifacts\Nest.exe src\nest.c /link user32.lib gdi32.lib shell32.lib comdlg32.lib /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA > artifacts\build.log 2>&1
+          set "compile_result=%ERRORLEVEL%"
+          type artifacts\build.log
+          exit /b %compile_result%
 
-      - name: Publish self-contained Windows app
+      - name: Publish compiler diagnostics
+        if: failure() && steps.compile.outcome == 'failure'
         shell: pwsh
-        run: >
-          dotnet publish src/Nest/Nest.csproj
-          --configuration Release
-          --runtime win-x64
-          --self-contained true
-          --output publish/win-x64
-          -p:PublishSingleFile=true
-          -p:EnableCompressionInSingleFile=true
-          -p:DebugType=None
-          -p:DebugSymbols=false
+        run: |
+          if (Test-Path "artifacts/build.log") {
+            Get-Content "artifacts/build.log" | ForEach-Object { Write-Host "::error::$_" }
+          } else {
+            Write-Host "::error::MSVC failed before producing its build log."
+          }
 
       - name: Package and checksum
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          Compress-Archive -Path "publish/win-x64/*" -DestinationPath "artifacts/Nest-win-x64.zip" -Force
+          Compress-Archive -Path "artifacts/Nest.exe" -DestinationPath "artifacts/Nest-win-x64.zip" -Force
           $hash = (Get-FileHash "artifacts/Nest-win-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  Nest-win-x64.zip" | Out-File "artifacts/SHA256SUMS.txt" -Encoding ascii
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Nest-win-x64
           path: |
@@ -55,14 +58,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Create GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Create or update GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
-        run: >
-          gh release create $env:GITHUB_REF_NAME
-          artifacts/Nest-win-x64.zip
-          artifacts/SHA256SUMS.txt
-          --generate-notes
-          --title $env:GITHUB_REF_NAME
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag artifacts/Nest-win-x64.zip artifacts/SHA256SUMS.txt --clobber
+          } else {
+            gh release create $tag artifacts/Nest-win-x64.zip artifacts/SHA256SUMS.txt --generate-notes --title $tag
+          }
